@@ -388,12 +388,13 @@ void led_indicate_error(int cycles) {
 	#else
 		bool forever = (cycles == 0) ? true : false;
 		cycles = forever ? 1 : cycles;
+		if (!forever && pin_led_rx < 0 && pin_led_tx < 0) return;
 		while(cycles > 0) {
-	        digitalWrite(pin_led_rx, HIGH);
-	        digitalWrite(pin_led_tx, LOW);
+	        if (pin_led_rx >= 0) digitalWrite(pin_led_rx, HIGH);
+	        if (pin_led_tx >= 0) digitalWrite(pin_led_tx, LOW);
 	        delay(100);
-	        digitalWrite(pin_led_rx, LOW);
-	        digitalWrite(pin_led_tx, HIGH);
+	        if (pin_led_rx >= 0) digitalWrite(pin_led_rx, LOW);
+	        if (pin_led_tx >= 0) digitalWrite(pin_led_tx, HIGH);
 	        delay(100);
 	        if (!forever) cycles--;
 	    }
@@ -443,7 +444,8 @@ void led_indicate_warning(int cycles) {
 	#else
 		bool forever = (cycles == 0) ? true : false;
 		cycles = forever ? 1 : cycles;
-		digitalWrite(pin_led_tx, HIGH);
+		if (!forever && pin_led_rx < 0 && pin_led_tx < 0) return;
+		if (pin_led_tx >= 0) digitalWrite(pin_led_tx, HIGH);
 		while(cycles > 0) {
       led_tx_off();
       delay(100);
@@ -513,6 +515,7 @@ void led_indicate_warning(int cycles) {
 		void led_indicate_info(int cycles) {
 			bool forever = (cycles == 0) ? true : false;
 			cycles = forever ? 1 : cycles;
+			if (!forever && pin_led_rx < 0 && pin_led_tx < 0) return;
 			while(cycles > 0) {
 		    led_tx_off();
 		    delay(100);

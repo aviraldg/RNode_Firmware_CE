@@ -409,7 +409,9 @@ void sx126x::end()
   sleep();
 
   // stop SPI
-  _spiModem->end();
+  #if MCU_VARIANT != MCU_NRF52
+    _spiModem->end();
+  #endif
 
   _bitrate = 0;
 

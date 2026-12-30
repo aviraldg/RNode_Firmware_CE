@@ -193,8 +193,8 @@ void setup() {
   #endif
 
   #if HAS_NP == false
-    pinMode(pin_led_rx, OUTPUT);
-    pinMode(pin_led_tx, OUTPUT);
+    if (pin_led_rx >= 0) pinMode(pin_led_rx, OUTPUT);
+    if (pin_led_tx >= 0) pinMode(pin_led_tx, OUTPUT);
   #endif
 
   for (int i = 0; i < INTERFACE_COUNT; i++) {
@@ -1679,9 +1679,18 @@ void sleep_now() {
         analogWrite(PIN_VEXT_EN, 0);
         delay(100);
       #endif
-      sd_power_gpregret_set(0, 0x6d);
-      nrf_gpio_cfg_sense_input(pin_btn_usr1, NRF_GPIO_PIN_PULLUP, NRF_GPIO_PIN_SENSE_LOW);
-      NRF_POWER->SYSTEMOFF = 1;
+      nrf_gpio_cfg_sense_input(g_ADigitalPinMap[pin_btn_usr1], NRF_GPIO_PIN_PULLUP, NRF_GPIO_PIN_SENSE_LOW);
+      uint8_t sd_en = 0;
+      (void)sd_softdevice_is_enabled(&sd_en);
+      if (sd_en) {
+        sd_power_gpregret_clr(0, 0xFFFFFFFFUL);
+        sd_power_gpregret_set(0, 0x6d);
+        sd_power_system_off();
+      } else {
+        NRF_POWER->GPREGRET = 0x6d;
+        NRF_POWER->SYSTEMOFF = 1;
+      }
+      while (1) { __WFE(); }
     #endif
   #endif
 }
