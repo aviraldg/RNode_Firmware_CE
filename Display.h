@@ -351,15 +351,16 @@ uint8_t display_contrast = 0x00;
   #include <nrf_gpio.h>
 
   void mpv2_display_sleep() {
-    analogWrite(DISPLAY_BL_PIN, 0);
-    HwPWM0.stop();
-    uint32_t bl_pin = g_ADigitalPinMap[DISPLAY_BL_PIN];
-    if (bl_pin != 0xff) {
-      for (int ch = 0; ch < 4; ch++) {
-        if (NRF_PWM0->PSEL.OUT[ch] == bl_pin) {
-          NRF_PWM0->PSEL.OUT[ch] = 0xFFFFFFFFUL;
+    for (int i = 0; i < HWPWM_MODULE_NUM; i++) {
+      if (HwPWMx[i]->checkPin(DISPLAY_BL_PIN)) {
+        HwPWMx[i]->removePin(DISPLAY_BL_PIN);
+        if (HwPWMx[i]->usedChannelCount() == 0) {
+          HwPWMx[i]->stop();
         }
       }
+    }
+    uint32_t bl_pin = g_ADigitalPinMap[DISPLAY_BL_PIN];
+    if (bl_pin != 0xff) {
       digitalWrite(DISPLAY_BL_PIN, LOW);
       nrf_gpio_cfg_default(bl_pin);
     }

@@ -439,7 +439,7 @@ class NV3001BSpi : public OLEDDisplay {
 
       sendCommandData1(NV3001B_MADCTL, madctl);
       fillGramBlack(this->displayWidth, this->displayHeight);
-      clear();
+      if (buffer) clear();
       #ifdef OLEDDISPLAY_DOUBLE_BUFFER
         if (buffer_back) {
           memset(buffer_back, 0xFF, displayBufferSize);
@@ -464,7 +464,7 @@ class NV3001BSpi : public OLEDDisplay {
     }
 
     void drawBitmap(int16_t startX, int16_t startY, const uint8_t *bitmap, int16_t w, int16_t h, uint16_t fg, uint16_t bg) {
-      if (!bitmap || w <= 0 || h <= 0) return;
+      if (!buffer || !bitmap || w <= 0 || h <= 0) return;
 
       const OLEDDISPLAY_COLOR fgCol = (fg != 0) ? WHITE : BLACK;
       const OLEDDISPLAY_COLOR bgCol = (bg != 0) ? WHITE : BLACK;
