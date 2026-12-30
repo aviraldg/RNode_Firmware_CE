@@ -38,10 +38,16 @@ void busyCallback(const void* p) { display_callback(); }
     #define DISPLAY_BLACK ST77XX_BLACK
 
 #elif DISPLAY == TFT
-    // t114
-    #include "src/display/ST7789.h"
-    #define DISPLAY_WHITE ST77XX_WHITE
-    #define DISPLAY_BLACK ST77XX_BLACK
+    #if BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+        #include "src/display/NV3001B.h"
+        #define DISPLAY_WHITE 0xFFFF
+        #define DISPLAY_BLACK 0x0000
+    #else
+        // t114
+        #include "src/display/ST7789.h"
+        #define DISPLAY_WHITE ST77XX_WHITE
+        #define DISPLAY_BLACK ST77XX_BLACK
+    #endif
     #define COLOR565(r, g, b) (((r & 0xF8) << 8) | ((g & 0xFC) << 3) | ((b & 0xF8) >> 3))
 
 #elif DISPLAY == MONO_OLED
@@ -135,6 +141,10 @@ void busyCallback(const void* p) { display_callback(); }
   #define SCL_OLED 6
   #define SDA_OLED 5
   #define DISP_CUSTOM_ADDR true
+#elif BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+  SPIClass displaySPI = SPIClass(NRF_SPIM3, DISPLAY_MISO, DISPLAY_CLK, DISPLAY_MOSI);
+  #define DISP_ADDR -1
+  #define DISP_CUSTOM_ADDR false
 #else
   #define DISP_RST -1
   #define DISP_ADDR 0x3C
@@ -174,6 +184,8 @@ uint32_t last_epd_full_refresh = 0;
     Adafruit_SH1106G display = Adafruit_SH1106G(DISP_W, DISP_H, &Wire, -1);
   #elif BOARD_MODEL == BOARD_HELTEC_T114
     ST7789Spi display(&SPI1, DISPLAY_RST, DISPLAY_DC, DISPLAY_CS);
+  #elif BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+    NV3001BSpi display(&displaySPI, DISPLAY_RST, DISPLAY_DC, DISPLAY_CS);
   #endif
   float disp_target_fps = 7;
   #define SCREENSAVER_TIME 500 // ms
@@ -245,6 +257,18 @@ void update_area_positions() {
       p_as_x = 126;
       p_as_y = p_ad_y;
     }
+  #elif BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+    if (disp_mode == DISP_MODE_PORTRAIT) {
+      p_ad_x = 32;
+      p_ad_y = 46;
+      p_as_x = 32;
+      p_as_y = 110;
+    } else if (disp_mode == DISP_MODE_LANDSCAPE) {
+      p_ad_x = 45;
+      p_ad_y = 32;
+      p_as_x = 109;
+      p_as_y = 32;
+    }
   #elif BOARD_MODEL == BOARD_TECHO
     if (disp_mode == DISP_MODE_PORTRAIT) {
       p_ad_x = 61;
@@ -278,6 +302,11 @@ uint8_t display_contrast = 0x00;
   }
 #elif BOARD_MODEL == BOARD_HELTEC_T114
   void set_contrast(ST7789Spi *display, uint8_t value) { }
+#elif BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+  void set_contrast(NV3001BSpi *display, uint8_t value) {
+    (void)display;
+    analogWrite(DISPLAY_BL_PIN, value);
+  }
 #elif BOARD_MODEL == BOARD_TECHO
   void set_contrast(void *display, uint8_t value) {
     if (value == 0) { analogWrite(pin_backlight, 0); }
@@ -315,6 +344,41 @@ uint8_t display_contrast = 0x00;
   void set_contrast(Adafruit_SSD1306 *display, uint8_t contrast) {
     display->ssd1306_command(SSD1306_SETCONTRAST);
     display->ssd1306_command(contrast);
+  }
+#endif
+
+#if BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+  #include <nrf_gpio.h>
+
+  void mpv2_display_sleep() {
+    for (int i = 0; i < HWPWM_MODULE_NUM; i++) {
+      if (HwPWMx[i]->checkPin(DISPLAY_BL_PIN)) {
+        HwPWMx[i]->removePin(DISPLAY_BL_PIN);
+        if (HwPWMx[i]->usedChannelCount() == 0) {
+          HwPWMx[i]->stop();
+        }
+      }
+    }
+    uint32_t bl_pin = g_ADigitalPinMap[DISPLAY_BL_PIN];
+    if (bl_pin != 0xff) {
+      digitalWrite(DISPLAY_BL_PIN, LOW);
+      nrf_gpio_cfg_default(bl_pin);
+    }
+
+    NRF_SPIM3->ENABLE = 0;
+    NRF_SPIM3->PSEL.SCK = 0xFFFFFFFFUL;
+    NRF_SPIM3->PSEL.MOSI = 0xFFFFFFFFUL;
+    NRF_SPIM3->PSEL.MISO = 0xFFFFFFFFUL;
+
+    const int tft_pins[] = { DISPLAY_CS, DISPLAY_DC, DISPLAY_CLK, DISPLAY_MOSI, DISPLAY_RST };
+    for (size_t i = 0; i < sizeof(tft_pins) / sizeof(tft_pins[0]); i++) {
+      uint32_t nrf_pin = g_ADigitalPinMap[tft_pins[i]];
+      if (nrf_pin != 0xff) {
+        nrf_gpio_cfg_default(nrf_pin);
+      }
+    }
+
+    digitalWrite(PIN_MPV2_TFT_EN, HIGH);
   }
 #endif
 
@@ -367,6 +431,12 @@ bool display_init() {
     #elif BOARD_MODEL == BOARD_HELTEC_T114
       pinMode(PIN_T114_TFT_EN, OUTPUT);
       digitalWrite(PIN_T114_TFT_EN, LOW);
+    #elif BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+      digitalWrite(DISPLAY_BL_PIN, LOW);
+      pinMode(DISPLAY_BL_PIN, OUTPUT);
+      pinMode(PIN_MPV2_TFT_EN, OUTPUT);
+      digitalWrite(PIN_MPV2_TFT_EN, LOW);
+      delay(25);
     #elif BOARD_MODEL == BOARD_TECHO
       display.init(0, true, 10, false, displaySPI, SPISettings(4000000, MSBFIRST, SPI_MODE0));
       display.setPartialWindow(0, 0, DISP_W, DISP_H);
@@ -431,6 +501,8 @@ bool display_init() {
     // set white as default pixel colour for Heltec T114
     display.setRGB(COLOR565(0xFF, 0xFF, 0xFF));
     if (false) {
+    #elif BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+    if (!display.init()) {
     #elif BOARD_MODEL == BOARD_TBEAM_S_V1
     if (!display.begin(display_address, true)) {
     #else
@@ -440,6 +512,8 @@ bool display_init() {
     } else {
       #if DISPLAY == OLED
         set_contrast(&display, display_contrast);
+      #elif BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+        display.setRGB(COLOR565(0xFF, 0xFF, 0xFF));
       #endif
       if (display_rotation != 0xFF) {
         if (display_rotation == 0 || display_rotation == 2) {
@@ -490,6 +564,9 @@ bool display_init() {
           #elif BOARD_MODEL == BOARD_TDECK
             disp_mode = DISP_MODE_PORTRAIT;
             display.setRotation(3);
+          #elif BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+            disp_mode = DISP_MODE_LANDSCAPE;
+            display.setRotation(0);
           #else
             disp_mode = DISP_MODE_PORTRAIT;
             display.setRotation(3);
@@ -506,7 +583,7 @@ bool display_init() {
       stat_area.cp437(true);
       disp_area.cp437(true);
 
-      #if BOARD_MODEL != BOARD_HELTEC_T114
+      #if BOARD_MODEL != BOARD_HELTEC_T114 && BOARD_MODEL != BOARD_HELTEC_MESHPOCKET_V2
       display.cp437(true);
       #endif
 
@@ -536,6 +613,11 @@ bool display_init() {
         digitalWrite(PIN_T114_TFT_BLGT, LOW);
       #endif
 
+      #if BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+        display_contrast = display_intensity;
+        set_contrast(&display, display_contrast);
+      #endif
+
       return true;
     }
   #else
@@ -545,7 +627,7 @@ bool display_init() {
 
 // Draws a line on the screen
 void drawLine(int16_t x, int16_t y, int16_t width, int16_t height, uint16_t colour) {
-  #if BOARD_MODEL == BOARD_HELTEC_T114
+  #if BOARD_MODEL == BOARD_HELTEC_T114 || BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
   if(colour == DISPLAY_WHITE){
     display.setColor(WHITE);
   } else if(colour == DISPLAY_BLACK) {
@@ -559,7 +641,7 @@ void drawLine(int16_t x, int16_t y, int16_t width, int16_t height, uint16_t colo
 
 // Draws a filled rectangle on the screen
 void fillRect(int16_t x, int16_t y, int16_t width, int16_t height, uint16_t colour) {
-  #if BOARD_MODEL == BOARD_HELTEC_T114
+  #if BOARD_MODEL == BOARD_HELTEC_T114 || BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
   if(colour == DISPLAY_WHITE){
     display.setColor(WHITE);
   } else if(colour == DISPLAY_BLACK) {
@@ -873,7 +955,13 @@ void update_stat_area() {
       drawBitmap(p_as_x, p_as_y, stat_area.getBuffer(), stat_area.width(), stat_area.height(), DISPLAY_WHITE, DISPLAY_BLACK);
     } else if (disp_mode == DISP_MODE_LANDSCAPE) {
       drawBitmap(p_as_x+2, p_as_y, stat_area.getBuffer(), stat_area.width(), stat_area.height(), DISPLAY_WHITE, DISPLAY_BLACK);
-      if (device_init_done && !disp_ext_fb) drawLine(p_as_x, 0, p_as_x, DISP_W/2, DISPLAY_WHITE);
+      if (device_init_done && !disp_ext_fb) {
+        #if BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+          drawLine(p_as_x, p_as_y, p_as_x, p_as_y + 63, DISPLAY_WHITE);
+        #else
+          drawLine(p_as_x, 0, p_as_x, DISP_W/2, DISPLAY_WHITE);
+        #endif
+      }
     }
 
   } else {
@@ -882,7 +970,11 @@ void update_stat_area() {
     } else if (console_active && device_init_done) {
       drawBitmap(p_as_x, p_as_y, bm_console, stat_area.width(), stat_area.height(), DISPLAY_BLACK, DISPLAY_WHITE);
       if (disp_mode == DISP_MODE_LANDSCAPE) {
-        drawLine(p_as_x, 0, p_as_x, DISP_W/2, DISPLAY_WHITE);
+        #if BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+          drawLine(p_as_x, p_as_y, p_as_x, p_as_y + 63, DISPLAY_WHITE);
+        #else
+          drawLine(p_as_x, 0, p_as_x, DISP_W/2, DISPLAY_WHITE);
+        #endif
       }
     }
   }
@@ -1062,7 +1154,11 @@ void update_disp_area() {
   drawBitmap(p_ad_x, p_ad_y, disp_area.getBuffer(), disp_area.width(), disp_area.height(), DISPLAY_WHITE, DISPLAY_BLACK);
   if (disp_mode == DISP_MODE_LANDSCAPE) {
     if (device_init_done && !firmware_update_mode && !disp_ext_fb) {
-      drawLine(0, 0, 0, 63, DISPLAY_WHITE);
+      #if BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+        drawLine(p_ad_x, p_ad_y, p_ad_x, p_ad_y + 63, DISPLAY_WHITE);
+      #else
+        drawLine(0, 0, 0, 63, DISPLAY_WHITE);
+      #endif
     }
   }
 }
@@ -1134,7 +1230,7 @@ void update_display(bool blank = false) {
         }
       #endif
 
-      #if BOARD_MODEL == BOARD_HELTEC_T114
+      #if BOARD_MODEL == BOARD_HELTEC_T114 || BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
         display.clear();
         display.display();
       #elif BOARD_MODEL != BOARD_TDECK && DISPLAY != EINK_3C && DISPLAY != EINK_BW
@@ -1155,7 +1251,7 @@ void update_display(bool blank = false) {
         set_contrast(&display, display_contrast);
       }
 
-      #if BOARD_MODEL == BOARD_HELTEC_T114
+      #if BOARD_MODEL == BOARD_HELTEC_T114 || BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
         display.clear();
       #elif BOARD_MODEL != BOARD_TDECK && DISPLAY != EINK_3C && DISPLAY != EINK_BW
         display.clearDisplay();

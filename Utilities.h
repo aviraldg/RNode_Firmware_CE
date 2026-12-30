@@ -361,6 +361,13 @@ uint8_t boot_vector = 0x00;
 		void led_tx_off() { digitalWrite(pin_led_tx, LED_OFF); }
 		void led_id_on()  { }
 		void led_id_off() { }
+	#elif BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+		void led_rx_on()  { }
+		void led_rx_off() { }
+		void led_tx_on()  { }
+		void led_tx_off() { }
+		void led_id_on()  { }
+		void led_id_off() { }
 	#endif
 #endif
 
@@ -388,12 +395,13 @@ void led_indicate_error(int cycles) {
 	#else
 		bool forever = (cycles == 0) ? true : false;
 		cycles = forever ? 1 : cycles;
+		if (!forever && pin_led_rx < 0 && pin_led_tx < 0) return;
 		while(cycles > 0) {
-	        digitalWrite(pin_led_rx, HIGH);
-	        digitalWrite(pin_led_tx, LOW);
+	        if (pin_led_rx >= 0) digitalWrite(pin_led_rx, HIGH);
+	        if (pin_led_tx >= 0) digitalWrite(pin_led_tx, LOW);
 	        delay(100);
-	        digitalWrite(pin_led_rx, LOW);
-	        digitalWrite(pin_led_tx, HIGH);
+	        if (pin_led_rx >= 0) digitalWrite(pin_led_rx, LOW);
+	        if (pin_led_tx >= 0) digitalWrite(pin_led_tx, HIGH);
 	        delay(100);
 	        if (!forever) cycles--;
 	    }
@@ -443,7 +451,8 @@ void led_indicate_warning(int cycles) {
 	#else
 		bool forever = (cycles == 0) ? true : false;
 		cycles = forever ? 1 : cycles;
-		digitalWrite(pin_led_tx, HIGH);
+		if (!forever && pin_led_rx < 0 && pin_led_tx < 0) return;
+		if (pin_led_tx >= 0) digitalWrite(pin_led_tx, HIGH);
 		while(cycles > 0) {
       led_tx_off();
       delay(100);
@@ -513,6 +522,7 @@ void led_indicate_warning(int cycles) {
 		void led_indicate_info(int cycles) {
 			bool forever = (cycles == 0) ? true : false;
 			cycles = forever ? 1 : cycles;
+			if (!forever && pin_led_rx < 0 && pin_led_tx < 0) return;
 			while(cycles > 0) {
 		    led_tx_off();
 		    delay(100);
@@ -1276,6 +1286,7 @@ void setTXPower(RadioInterface* radio, int txp) {
     if (model == MODEL_C6) radio->setTxPower(txp, PA_OUTPUT_RFO_PIN);
     if (model == MODEL_C7) radio->setTxPower(txp, PA_OUTPUT_RFO_PIN);
     if (model == MODEL_CA) radio->setTxPower(txp, PA_OUTPUT_PA_BOOST_PIN);
+    if (model == MODEL_CC) radio->setTxPower(txp, PA_OUTPUT_PA_BOOST_PIN);
 
     if (model == MODEL_D4) radio->setTxPower(txp, PA_OUTPUT_PA_BOOST_PIN);
     if (model == MODEL_D9) radio->setTxPower(txp, PA_OUTPUT_PA_BOOST_PIN);
@@ -1517,7 +1528,7 @@ bool eeprom_product_valid() {
 	#if PLATFORM == PLATFORM_ESP32
 	if (rval == PRODUCT_RNODE || rval == BOARD_RNODE_NG_20 || rval == BOARD_RNODE_NG_21 || rval == PRODUCT_HMBRW || rval == PRODUCT_TBEAM || rval == PRODUCT_T32_10 || rval == PRODUCT_T32_20 || rval == PRODUCT_T32_21 || rval == PRODUCT_H32_V2 || rval == PRODUCT_H32_V3 || rval == PRODUCT_TDECK_V1 || rval == PRODUCT_TBEAM_S_V1 || rval == PRODUCT_H_W_PAPER || rval == PRODUCT_XIAO_S3) {
 	#elif PLATFORM == PLATFORM_NRF52
-	if (rval == PRODUCT_RAK4631 || rval == PRODUCT_HELTEC_T114 || rval == PRODUCT_OPENCOM_XL || rval == PRODUCT_TECHO || rval == PRODUCT_HMBRW) {
+	if (rval == PRODUCT_RAK4631 || rval == PRODUCT_HELTEC_T114 || rval == PRODUCT_HELTEC_MESHPOCKET_V2 || rval == PRODUCT_OPENCOM_XL || rval == PRODUCT_TECHO || rval == PRODUCT_HMBRW) {
 	#else
 	if (false) {
 	#endif
@@ -1567,6 +1578,8 @@ bool eeprom_model_valid() {
     if (model == MODEL_C8) {
     #elif BOARD_MODEL == BOARD_HELTEC_T114
     if (model == MODEL_C6 || model == MODEL_C7) {
+    #elif BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+    if (model == MODEL_CC || model == MODEL_FE || model == MODEL_FF) {
     #elif BOARD_MODEL == BOARD_RAK4631
     if (model == MODEL_11 || model == MODEL_12 || model == MODEL_13 || model == MODEL_14) {
     #elif BOARD_MODEL == BOARD_OPENCOM_XL

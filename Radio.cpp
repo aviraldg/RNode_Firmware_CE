@@ -409,7 +409,9 @@ void sx126x::end()
   sleep();
 
   // stop SPI
-  _spiModem->end();
+  #if MCU_VARIANT != MCU_NRF52
+    _spiModem->end();
+  #endif
 
   _bitrate = 0;
 
@@ -710,6 +712,8 @@ void sx126x::enableTCXO() {
     #elif BOARD_MODEL == BOARD_TBEAM_S_V1
       uint8_t buf[4] = {MODE_TCXO_1_8V_6X, 0x00, 0x00, 0xFF};
     #elif BOARD_MODEL == BOARD_HELTEC_T114
+      uint8_t buf[4] = {MODE_TCXO_1_8V_6X, 0x00, 0x00, 0xFF};
+    #elif BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
       uint8_t buf[4] = {MODE_TCXO_1_8V_6X, 0x00, 0x00, 0xFF};
     #elif BOARD_MODEL == BOARD_E22_ESP32
       uint8_t buf[4] = {MODE_TCXO_1_8V_6X, 0x00, 0x00, 0xFF};

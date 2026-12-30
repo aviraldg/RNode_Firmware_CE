@@ -52,6 +52,11 @@
                 interface_pins[0][2]
                )
       };
+  #elif BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+    #define INTERFACE_SPI
+    SPIClass interface_spi[1] = {
+      SPIClass(NRF_SPIM2, interface_pins[0][3], interface_pins[0][1], interface_pins[0][2])
+    };
   #endif
 #endif
 
@@ -137,6 +142,20 @@ void setup() {
       pinMode(PIN_VEXT_EN, OUTPUT);
       digitalWrite(PIN_VEXT_EN, HIGH);
       delay(100);
+    #elif BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+      digitalWrite(PIN_USB_VBUS_EN, HIGH);
+      pinMode(PIN_USB_VBUS_EN, OUTPUT);
+      digitalWrite(PIN_GPS_EN, HIGH);
+      pinMode(PIN_GPS_EN, OUTPUT);
+      if ((NRF_UICR->NFCPINS & UICR_NFCPINS_PROTECT_Msk) == (UICR_NFCPINS_PROTECT_NFC << UICR_NFCPINS_PROTECT_Pos)) {
+        NRF_NVMC->CONFIG = NVMC_CONFIG_WEN_Wen << NVMC_CONFIG_WEN_Pos;
+        while (NRF_NVMC->READY == NVMC_READY_READY_Busy) {}
+        NRF_UICR->NFCPINS &= ~UICR_NFCPINS_PROTECT_Msk;
+        while (NRF_NVMC->READY == NVMC_READY_READY_Busy) {}
+        NRF_NVMC->CONFIG = NVMC_CONFIG_WEN_Ren << NVMC_CONFIG_WEN_Pos;
+        while (NRF_NVMC->READY == NVMC_READY_READY_Busy) {}
+        NVIC_SystemReset();
+      }
     #endif
 
 
@@ -179,7 +198,7 @@ void setup() {
     boot_seq();
   #endif
 
-  #if BOARD_MODEL != BOARD_RAK4631 && BOARD_MODEL != BOARD_HELTEC_T114 && BOARD_MODEL != BOARD_TECHO && BOARD_MODEL != BOARD_T3S3 && BOARD_MODEL != BOARD_TBEAM_S_V1 && BOARD_MODEL != BOARD_OPENCOM_XL
+  #if BOARD_MODEL != BOARD_RAK4631 && BOARD_MODEL != BOARD_HELTEC_T114 && BOARD_MODEL != BOARD_HELTEC_MESHPOCKET_V2 && BOARD_MODEL != BOARD_TECHO && BOARD_MODEL != BOARD_T3S3 && BOARD_MODEL != BOARD_TBEAM_S_V1 && BOARD_MODEL != BOARD_OPENCOM_XL
   // Some boards need to wait until the hardware UART is set up before booting
   // the full firmware. In the case of the RAK4631/TECHO, the line below will wait
   // until a serial connection is actually established with a master. Thus, it
@@ -193,8 +212,8 @@ void setup() {
   #endif
 
   #if HAS_NP == false
-    pinMode(pin_led_rx, OUTPUT);
-    pinMode(pin_led_tx, OUTPUT);
+    if (pin_led_rx >= 0) pinMode(pin_led_rx, OUTPUT);
+    if (pin_led_tx >= 0) pinMode(pin_led_tx, OUTPUT);
   #endif
 
   for (int i = 0; i < INTERFACE_COUNT; i++) {
@@ -1646,9 +1665,30 @@ void process_serial() {
 
 void sleep_now() {
   #if HAS_SLEEP == true
-    for (int i = 0; i < INTERFACE_COUNT; i++) {
-        stopRadio(interface_obj[i]); // TODO: Check this on all platforms
-    }
+    #if BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+      NVIC_DisableIRQ(GPIOTE_IRQn);
+      for (int i = 0; i < INTERFACE_COUNT; i++) {
+        if (interface_obj[i]) {
+          if (interface_obj[i]->getRadioOnline()) {
+            interface_obj[i]->standby();
+          }
+          interface_obj[i]->sleep();
+        }
+        if (interface_pins[i][5] >= 0) {
+          uint32_t dio_pin = g_ADigitalPinMap[interface_pins[i][5]];
+          if (dio_pin != 0xff) nrf_gpio_cfg_default(dio_pin);
+        }
+      }
+      pinMode(interface_pins[0][0], INPUT_PULLUP);
+      NRF_SPIM2->ENABLE = 0;
+      NRF_SPIM2->PSEL.SCK = 0xFFFFFFFFUL;
+      NRF_SPIM2->PSEL.MOSI = 0xFFFFFFFFUL;
+      NRF_SPIM2->PSEL.MISO = 0xFFFFFFFFUL;
+    #else
+      for (int i = 0; i < INTERFACE_COUNT; i++) {
+          stopRadio(interface_obj[i]); // TODO: Check this on all platforms
+      }
+    #endif
     #if PLATFORM == PLATFORM_ESP32
       #if BOARD_MODEL == BOARD_T3S3 || BOARD_MODEL == BOARD_XIAO_S3
         display_intensity = 0;
@@ -1678,10 +1718,28 @@ void sleep_now() {
         delay(2000);
         analogWrite(PIN_VEXT_EN, 0);
         delay(100);
+      #elif BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+        #if HAS_DISPLAY
+          mpv2_display_sleep();
+        #endif
+        #if HAS_PMU
+          mpv2_power_sleep();
+        #endif
+        digitalWrite(PIN_GPS_EN, HIGH);
+        for (int i = 0; i < 50 && digitalRead(pin_btn_usr1) == LOW; i++) { delay(10); }
       #endif
-      sd_power_gpregret_set(0, 0x6d);
-      nrf_gpio_cfg_sense_input(pin_btn_usr1, NRF_GPIO_PIN_PULLUP, NRF_GPIO_PIN_SENSE_LOW);
-      NRF_POWER->SYSTEMOFF = 1;
+      nrf_gpio_cfg_sense_input(g_ADigitalPinMap[pin_btn_usr1], NRF_GPIO_PIN_PULLUP, NRF_GPIO_PIN_SENSE_LOW);
+      uint8_t sd_en = 0;
+      (void)sd_softdevice_is_enabled(&sd_en);
+      if (sd_en) {
+        sd_power_gpregret_clr(0, 0xFFFFFFFFUL);
+        sd_power_gpregret_set(0, 0x6d);
+        sd_power_system_off();
+      } else {
+        NRF_POWER->GPREGRET = 0x6d;
+        NRF_POWER->SYSTEMOFF = 1;
+      }
+      while (1) { __WFE(); }
     #endif
   #endif
 }
