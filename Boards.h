@@ -118,6 +118,10 @@
   #define MODEL_C7            0xC7 // Heltec Mesh Node T114, 863-928 MHz
   #define MODEL_CB            0xCB // Heltec Mesh Node T114, 863-928 MHz + GPS
 
+  #define PRODUCT_HELTEC_MESHPOCKET_V2 0xC4 // Heltec MeshPocket V2
+  #define BOARD_HELTEC_MESHPOCKET_V2   0x46
+  #define MODEL_CC                     0xCC // Heltec MeshPocket V2, 863-928 MHz
+
   #define PRODUCT_TECHO       0x15 // LilyGO T-Echo devices
   #define BOARD_TECHO         0x44
   #define MODEL_16            0x16 // T-Echo 433 MHz
@@ -1390,6 +1394,56 @@
       #define PIN_GPS_RX 37
       #define PIN_GPS_TX 39 
       #endif
+    #elif BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+      #define HAS_EEPROM false
+      #define HAS_DISPLAY true
+      #define DISPLAY TFT
+      #define DISPLAY_SCALE_OVERRIDE false
+      #define DISPLAY_SCALE 1
+      #define HAS_BLUETOOTH false
+      #define HAS_BLE true
+      #define HAS_CONSOLE false
+      #define HAS_PMU true
+      #define HAS_NP false
+      #define HAS_SD false
+      #define HAS_TCXO true
+      #define HAS_BUSY true
+      #define HAS_INPUT true
+      #define HAS_SLEEP true
+      #define CONFIG_UART_BUFFER_SIZE 6144
+      #define CONFIG_QUEUE_0_SIZE 6144
+      #define CONFIG_QUEUE_MAX_LENGTH 200
+      #define EEPROM_SIZE 296
+      #define EEPROM_OFFSET EEPROM_SIZE-EEPROM_RESERVED
+      #define BLE_MANUFACTURER "Heltec"
+      #define BLE_MODEL "MeshPocket V2"
+
+      const int pin_btn_usr1 = 43; // P1.11 (S2)
+      const int pin_led_rx = -1;
+      const int pin_led_tx = -1;
+
+      #define PIN_MPV2_TFT_EN 9 // active LOW P-FET on TFT rail; P0.09 = NFC1
+      const int DISPLAY_DC = 32;
+      const int DISPLAY_CS = 16;
+      const int DISPLAY_MISO = 0; // g_ADigitalPinMap[0] == 0xff == NRFX_SPIM_PIN_NOT_USED — MUST be 0, NEVER -1
+      const int DISPLAY_MOSI = 39;
+      const int DISPLAY_CLK = 33;
+      const int DISPLAY_BL_PIN = 25; // active HIGH N-FET on backlight cathode
+      const int DISPLAY_RST = 24;
+
+      #define PIN_CW2217_SDA 13
+      #define PIN_CW2217_SCL 5
+      #define PIN_HLT331_RX 26
+      #define PIN_HLT331_TX 15
+      #define PIN_HLT331_IO1 4
+      #define PIN_HLT331_IO2 41
+      #define PIN_USB_VBUS_EN 20 // active HIGH: connects USB-C port C2 VBUS to nRF52 VDD_5V
+      #define PIN_GPS_EN 22 // active LOW P-FET on GNSS rail; HIGH = powered OFF
+
+      #define INTERFACE_COUNT 1
+      const uint8_t interfaces[INTERFACE_COUNT] = {SX1262};
+      const bool interface_cfg[INTERFACE_COUNT][3] = {{ false, true, true }}; // DEFAULT_SPI=false, HAS_TCXO=true, DIO2_AS_RF_SWITCH=true
+      const int8_t interface_pins[INTERFACE_COUNT][10] = {{ 14, 45, 47, 2, 29, 31, 11, -1, -1, -1 }}; // ss, sclk, mosi, miso, busy, dio, reset, txen, rxen, tcxo_en
     #else
       #error An unsupported nRF board was selected. Cannot compile RNode firmware.
     #endif
