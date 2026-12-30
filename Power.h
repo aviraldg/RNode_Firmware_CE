@@ -434,7 +434,7 @@ void measure_battery() {
       if (battery_percent < 0.0f) battery_percent = 0.0f;
       external_power = ext_pwr;
 
-      // Display.h:678 renders BATTERY_STATE_CHARGED as the AC wall-plug icon (bm_plug).
+      // draw_battery_bars() in Display.h renders BATTERY_STATE_CHARGED as the AC wall-plug icon (bm_plug).
       if (is_charging) {
         battery_state = BATTERY_STATE_CHARGING;
       } else if (external_power) {

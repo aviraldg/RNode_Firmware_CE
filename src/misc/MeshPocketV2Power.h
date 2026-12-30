@@ -30,7 +30,6 @@
 #define MPV2_CW2217_REG_VCELL_H    0x02
 #define MPV2_CW2217_REG_SOC_H      0x04
 #define MPV2_CW2217_REG_MODE_CFG   0x08
-#define MPV2_CW2217_REG_SOC_ALERT  0x0B
 #define MPV2_CW2217_CHIP_ID_VAL    0xA0
 #define MPV2_CW2217_MODE_ACTIVE    0x00
 #define MPV2_CW2217_READ_LEN       16
@@ -150,23 +149,20 @@ static bool mpv2_cw2217_read(uint16_t &out_mv, uint8_t &out_pct) {
   if (r2[MPV2_CW2217_REG_MODE_CFG] != MPV2_CW2217_MODE_ACTIVE) {
     return false;
   }
-  if ((r2[MPV2_CW2217_REG_SOC_ALERT] & 0x80) == 0) {
-    return false;
-  }
 
-  const uint32_t mv = (((uint32_t)r2[MPV2_CW2217_REG_VCELL_H] << 8) | r2[MPV2_CW2217_REG_VCELL_H + 1]) * 5UL / 16UL;
+  const uint32_t mv = ((((uint32_t)(r2[MPV2_CW2217_REG_VCELL_H] & 0x3F)) << 8) | r2[MPV2_CW2217_REG_VCELL_H + 1]) * 5UL / 16UL;
   if (mv < MPV2_BAT_MIN_MV || mv > MPV2_BAT_MAX_MV) {
     return false;
   }
 
   const uint32_t soc = ((uint32_t)r2[MPV2_CW2217_REG_SOC_H] << 8) | r2[MPV2_CW2217_REG_SOC_H + 1];
-  uint8_t pct = (uint8_t)((soc + 128UL) >> 8);
-  if (pct > 100) {
-    pct = 100;
+  uint32_t pct32 = (soc + 128UL) >> 8;
+  if (pct32 > 100UL) {
+    pct32 = 100UL;
   }
 
   out_mv = (uint16_t)mv;
-  out_pct = pct;
+  out_pct = (uint8_t)pct32;
   return true;
 }
 
@@ -222,8 +218,10 @@ static void mpv2_hlt331_feed(uint8_t b) {
         mpv2_hlt.batteryMv = (uint16_t)(d[4] | ((uint16_t)d[5] << 8));
         mpv2_hlt_have_frame = true;
         mpv2_hlt_last_frame_ms = millis();
+        mpv2_hlt_state = MPV2_HLT_WAIT_HEADER_0;
+      } else {
+        mpv2_hlt_state = (b == MPV2_HLT331_HDR0) ? MPV2_HLT_WAIT_HEADER_1 : MPV2_HLT_WAIT_HEADER_0;
       }
-      mpv2_hlt_state = MPV2_HLT_WAIT_HEADER_0;
       break;
   }
 }
