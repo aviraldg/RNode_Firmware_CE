@@ -164,6 +164,8 @@
   bool bat_voltage_dropping = false;
   float bat_delay_v = 0;
   float bat_state_change_v = 0;
+#elif BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+  #include "src/misc/MeshPocketV2Power.h"
 #endif
 
 uint32_t last_pmu_update = 0;
@@ -416,6 +418,37 @@ void measure_battery() {
         }
     }
     #endif
+  #elif BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+    mpv2_power_poll();
+    uint16_t mv = 0;
+    uint8_t pct = 0;
+    bool is_charging = false;
+    bool ext_pwr = false;
+    if (mpv2_power_read(mv, pct, is_charging, ext_pwr)) {
+      battery_installed = true;
+      battery_indeterminate = false;
+      battery_ready = true;
+      battery_voltage = mv / 1000.0f;
+      battery_percent = (float)pct;
+      if (battery_percent > 100.0f) battery_percent = 100.0f;
+      if (battery_percent < 0.0f) battery_percent = 0.0f;
+      external_power = ext_pwr;
+
+      // Display.h:678 renders BATTERY_STATE_CHARGED as the AC wall-plug icon (bm_plug).
+      if (is_charging) {
+        battery_state = BATTERY_STATE_CHARGING;
+      } else if (external_power) {
+        battery_state = BATTERY_STATE_CHARGED;
+      } else {
+        battery_state = BATTERY_STATE_DISCHARGING;
+      }
+
+      #if HAS_BLE
+        if ((bt_state == BT_STATE_ON) || bt_state == BT_STATE_CONNECTED) {
+          blebas.write((uint8_t)battery_percent);
+        }
+      #endif
+    }
   #endif
 
   if (battery_ready) {
@@ -427,6 +460,9 @@ void measure_battery() {
 }
 
 void update_pmu() {
+  #if BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+    mpv2_power_poll();
+  #endif
   if (millis()-last_pmu_update >= pmu_update_interval) {
     measure_battery();
     last_pmu_update = millis();
@@ -661,6 +697,8 @@ bool init_pmu() {
 
 
     return true; 
+  #elif BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+    return mpv2_power_init();
   #else
     return false;
   #endif
