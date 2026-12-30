@@ -1666,8 +1666,18 @@ void process_serial() {
 void sleep_now() {
   #if HAS_SLEEP == true
     #if BOARD_MODEL == BOARD_HELTEC_MESHPOCKET_V2
+      NVIC_DisableIRQ(GPIOTE_IRQn);
       for (int i = 0; i < INTERFACE_COUNT; i++) {
-        if (interface_obj[i]) interface_obj[i]->sleep();
+        if (interface_obj[i]) {
+          if (interface_obj[i]->getRadioOnline()) {
+            interface_obj[i]->standby();
+          }
+          interface_obj[i]->sleep();
+        }
+        if (interface_pins[i][5] >= 0) {
+          uint32_t dio_pin = g_ADigitalPinMap[interface_pins[i][5]];
+          if (dio_pin != 0xff) nrf_gpio_cfg_default(dio_pin);
+        }
       }
       pinMode(interface_pins[0][0], INPUT_PULLUP);
       NRF_SPIM2->ENABLE = 0;
